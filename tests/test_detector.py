@@ -85,9 +85,21 @@ def test_owlv2_filters_low_confidence_and_keeps_best_per_hazard():
     class FakePipeline:
         def __call__(self, image, **kwargs):
             return [
-                {"label": prompt.prompt, "score": 0.12, "box": {"xmin": 0, "ymin": 0, "xmax": 5, "ymax": 5}},
-                {"label": prompt.prompt, "score": 0.4, "box": {"xmin": 1, "ymin": 2, "xmax": 30, "ymax": 40}},
-                {"label": prompt.prompt, "score": 0.7, "box": {"xmin": 5, "ymin": 6, "xmax": 60, "ymax": 70}},
+                {
+                    "label": prompt.prompt,
+                    "score": 0.12,
+                    "box": {"xmin": 0, "ymin": 0, "xmax": 5, "ymax": 5},
+                },
+                {
+                    "label": prompt.prompt,
+                    "score": 0.4,
+                    "box": {"xmin": 1, "ymin": 2, "xmax": 30, "ymax": 40},
+                },
+                {
+                    "label": prompt.prompt,
+                    "score": 0.7,
+                    "box": {"xmin": 5, "ymin": 6, "xmax": 60, "ymax": 70},
+                },
             ]
 
     [finding] = OwlV2Detector(threshold=0.15, detector_pipeline=FakePipeline()).detect(
