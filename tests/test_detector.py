@@ -6,6 +6,7 @@ from PIL import Image
 from app.detector import (
     HAZARD_PROMPTS,
     ClipHazardVerifier,
+    Detection,
     KeywordStubDetector,
     OwlV2Detector,
     get_detector,
@@ -131,11 +132,6 @@ def test_owlv2_rejects_invalid_threshold():
 
 
 
-class DetectionForTest:
-    code = "UNDER_LOAD"
-    box = None
-
-
 
 def test_clip_verifier_marks_hazard_when_hazard_description_wins():
     prompts = ClipHazardVerifier.PROMPTS["UNDER_LOAD"]
@@ -152,7 +148,10 @@ def test_clip_verifier_marks_hazard_when_hazard_description_wins():
     verifier = ClipHazardVerifier(verifier_pipeline=FakePipeline())
     status, score, note = verifier.verify(
         Image.new("RGB", (100, 80), "white"),
-        DetectionForTest("UNDER_LOAD", {"x_min": 0.1, "y_min": 0.1, "x_max": 0.7, "y_max": 0.9}),
+        Detection(
+            "UNDER_LOAD", "critical", "Under load", "吊り荷", 0.7,
+            {"x_min": 0.1, "y_min": 0.1, "x_max": 0.7, "y_max": 0.9},
+        ),
     )
     assert status == "supported"
     assert score == pytest.approx(0.78)
