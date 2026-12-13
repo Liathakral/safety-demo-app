@@ -44,6 +44,9 @@ class Finding(Base):
     confidence: Mapped[float] = mapped_column(Float)
     # Normalized [0, 1] image coordinates returned by object detection, if available.
     box: Mapped[dict[str, float] | None] = mapped_column(JSON, nullable=True)
+    verification_status: Mapped[str] = mapped_column(String(20), default="not_run")
+    verification_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    verification_note: Mapped[str] = mapped_column(String(300), default="No secondary verification was run.")
 
     inspection: Mapped[Inspection] = relationship(back_populates="findings")
 
