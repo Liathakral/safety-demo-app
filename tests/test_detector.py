@@ -114,9 +114,12 @@ def test_owlv2_filters_low_confidence_and_keeps_best_per_hazard():
         def verify(self, image, detection):
             return "supported", 0.8, "Test visual match."
 
-    [finding] = OwlV2Detector(threshold=0.15, detector_pipeline=FakePipeline(), verifier=FakeVerifier()).detect(
-        png_bytes(), "ordinary-photo.png"
+    detector = OwlV2Detector(
+        threshold=0.15,
+        detector_pipeline=FakePipeline(),
+        verifier=FakeVerifier(),
     )
+    [finding] = detector.detect(png_bytes(), "ordinary-photo.png")
     assert finding.code == "OPEN_EDGE"
     assert finding.confidence == pytest.approx(0.7)
 
