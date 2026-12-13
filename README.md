@@ -112,16 +112,3 @@ Dependabot opens weekly update PRs for pip, Docker and GitHub Actions.
   file names are stripped of path components. The dashboard renders everything with
   `textContent`, so a hostile file name cannot inject HTML.
 
-## Known limits and next steps
-
-- **Real detection:** replace the stub with a model; add a confidence threshold and per-site tuning.
-- **Lost alerts if Redis is down at upload time:** the alert stays `queued` in the database but
-  nothing retries it. The fix is a transactional outbox, or a sweeper that re-enqueues old
-  `queued` alerts, plus retries with backoff and a dead-letter list in the worker.
-- **Images are not stored.** Add object storage (S3) and keep the key on the inspection.
-- **Schema changes:** tables are created at startup; use Alembic migrations in production.
-- **No authentication or multi-site model.** Real use needs users, sites, and per-site alert routing.
-- **Delivery is a log line.** Swap `log_notifier` in `app/worker.py` for LINE WORKS, Slack or email.
-- **Deployment:** compose is for local use. For production I would use managed Postgres and Redis,
-  and run the API and worker as separate services (for example ECS Fargate).
-- **Observability:** structured logs, metrics (queue depth, alert latency), and tracing.
