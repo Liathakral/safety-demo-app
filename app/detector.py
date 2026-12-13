@@ -6,12 +6,12 @@ hazards, not verified violations: absence of PPE and site context are difficult 
 a single image. KeywordStubDetector remains available for deterministic tests and demos.
 """
 
+import io
 from dataclasses import dataclass
 from threading import Lock
 from typing import Any, Protocol
 
 from PIL import Image
-import io
 
 SEVERITY_ORDER = ("low", "medium", "high", "critical")
 MODEL_ID = "google/owlv2-base-patch16-ensemble"
@@ -47,29 +47,46 @@ class HazardPrompt:
 
 HAZARD_PROMPTS = (
     HazardPrompt(
-        "NO_HELMET", "high", "a construction worker without a hard hat",
-        "Possible worker without a hard hat", "ヘルメット未着用の可能性",
+        "NO_HELMET",
+        "high",
+        "a construction worker without a hard hat",
+        "Possible worker without a hard hat",
+        "ヘルメット未着用の可能性",
     ),
     HazardPrompt(
-        "NO_VEST", "high", "a construction worker without a high visibility safety vest",
-        "Possible worker without a high-visibility vest", "安全ベスト未着用の可能性",
+        "NO_VEST",
+        "high",
+        "a construction worker without a high visibility safety vest",
+        "Possible worker without a high-visibility vest",
+        "安全ベスト未着用の可能性",
     ),
     HazardPrompt(
-        "NO_HARNESS", "critical",
+        "NO_HARNESS",
+        "critical",
         "a construction worker at height without a fall protection safety harness",
-        "Possible missing fall-protection harness", "墜落制止用器具未使用の可能性",
+        "Possible missing fall-protection harness",
+        "墜落制止用器具未使用の可能性",
     ),
     HazardPrompt(
-        "UNDER_LOAD", "critical", "a construction worker standing under a suspended load",
-        "Worker potentially under a suspended load", "吊り荷の下に作業員がいる可能性",
+        "UNDER_LOAD",
+        "critical",
+        "a construction worker standing under a suspended load",
+        "Worker potentially under a suspended load",
+        "吊り荷の下に作業員がいる可能性",
     ),
     HazardPrompt(
-        "OPEN_EDGE", "critical", "an unprotected edge or floor opening at a construction site",
-        "Potential unprotected edge or opening", "開口部・端部に防護措置がない可能性",
+        "OPEN_EDGE",
+        "critical",
+        "an unprotected edge or floor opening at a construction site",
+        "Potential unprotected edge or opening",
+        "開口部・端部に防護措置がない可能性",
     ),
     HazardPrompt(
-        "CLUTTERED_PATH", "medium", "debris and materials blocking a construction walkway",
-        "Potentially obstructed walkway", "通路が資材などで塞がれている可能性",
+        "CLUTTERED_PATH",
+        "medium",
+        "debris and materials blocking a construction walkway",
+        "Potentially obstructed walkway",
+        "通路が資材などで塞がれている可能性",
     ),
 )
 
@@ -80,9 +97,27 @@ class KeywordStubDetector:
     confidence = 0.9
     _items = (
         ("NO_HELMET", "high", "Worker without a helmet", "ヘルメット未着用", "no-helmet"),
-        ("NO_HARNESS", "critical", "No fall-arrest harness at height", "高所作業で墜落制止用器具を未使用", "no-harness"),
-        ("OPEN_EDGE", "critical", "Unprotected edge or opening", "開口部・端部の墜落防止措置なし", "open-edge"),
-        ("UNDER_LOAD", "critical", "Worker under a suspended load", "吊り荷の下に作業員", "under-load"),
+        (
+            "NO_HARNESS",
+            "critical",
+            "No fall-arrest harness at height",
+            "高所作業で墜落制止用器具を未使用",
+            "no-harness",
+        ),
+        (
+            "OPEN_EDGE",
+            "critical",
+            "Unprotected edge or opening",
+            "開口部・端部の墜落防止措置なし",
+            "open-edge",
+        ),
+        (
+            "UNDER_LOAD",
+            "critical",
+            "Worker under a suspended load",
+            "吊り荷の下に作業員",
+            "under-load",
+        ),
         ("CLUTTERED_PATH", "medium", "Cluttered walkway", "通路に資材が散乱", "cluttered"),
     )
 
