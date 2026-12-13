@@ -5,6 +5,7 @@ from PIL import Image
 
 from app.detector import (
     HAZARD_PROMPTS,
+    ClipHazardVerifier,
     KeywordStubDetector,
     OwlV2Detector,
     get_detector,
@@ -127,3 +128,32 @@ def test_owlv2_filters_low_confidence_and_keeps_best_per_hazard():
 def test_owlv2_rejects_invalid_threshold():
     with pytest.raises(ValueError):
         OwlV2Detector(threshold=1.0)
+
+
+
+class DetectionForTest:
+    code = "UNDER_LOAD"
+    box = None
+
+
+
+def test_clip_verifier_marks_hazard_when_hazard_description_wins():
+    prompts = ClipHazardVerifier.PROMPTS["UNDER_LOAD"]
+
+    class FakePipeline:
+        def __call__(self, image, candidate_labels):
+            assert image.size == (100, 80)
+            assert candidate_labels == list(prompts)
+            return [
+                {"label": prompts[1], "score": 0.78},
+                {"label": prompts[0], "score": 0.22},
+            ]
+
+    verifier = ClipHazardVerifier(verifier_pipeline=FakePipeline())
+    status, score, note = verifier.verify(
+        Image.new("RGB", (100, 80), "white"),
+        DetectionForTest("UNDER_LOAD", {"x_min": 0.1, "y_min": 0.1, "x_max": 0.7, "y_max": 0.9}),
+    )
+    assert status == "supported"
+    assert score == pytest.approx(0.78)
+    assert "matches" in note
