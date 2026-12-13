@@ -202,7 +202,7 @@ class ClipHazardVerifier:
             ))
         predictions = self._get_pipeline()(crop, candidate_labels=list(prompts))
         scores = {item["label"]: float(item["score"]) for item in predictions}
-        positive, negative = prompts[1], prompts[0]
+        positive = prompts[1]
         score = scores.get(positive, 0.0)
         if score >= self.threshold:
             return "supported", score, "The crop visually matches the hazard description more strongly."
