@@ -4,7 +4,7 @@ from tests.conftest import upload
 def test_health_ok(client):
     r = client.get("/health")
     assert r.status_code == 200
-    assert r.json() == {"status": "ok", "queue_size": 0}
+    assert r.json() == {"status": "ok", "queue_size": 0, "detector": "KeywordStubDetector"}
 
 
 def test_index_page_is_served(client):
