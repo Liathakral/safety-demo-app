@@ -11,6 +11,7 @@ class FindingOut(BaseModel):
     label_en: str
     label_ja: str
     confidence: float
+    box: dict[str, float] | None = None
 
 
 class AlertOut(BaseModel):
