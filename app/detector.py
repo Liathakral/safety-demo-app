@@ -6,12 +6,12 @@ hazards, not verified violations: absence of PPE and site context are difficult 
 a single image. KeywordStubDetector remains available for deterministic tests and demos.
 """
 
+import io
 from dataclasses import dataclass
 from threading import Lock
 from typing import Any, Protocol
 
 from PIL import Image
-import io
 
 SEVERITY_ORDER = ("low", "medium", "high", "critical")
 MODEL_ID = "google/owlv2-base-patch16-ensemble"
@@ -80,9 +80,27 @@ class KeywordStubDetector:
     confidence = 0.9
     _items = (
         ("NO_HELMET", "high", "Worker without a helmet", "ヘルメット未着用", "no-helmet"),
-        ("NO_HARNESS", "critical", "No fall-arrest harness at height", "高所作業で墜落制止用器具を未使用", "no-harness"),
-        ("OPEN_EDGE", "critical", "Unprotected edge or opening", "開口部・端部の墜落防止措置なし", "open-edge"),
-        ("UNDER_LOAD", "critical", "Worker under a suspended load", "吊り荷の下に作業員", "under-load"),
+        (
+            "NO_HARNESS",
+            "critical",
+            "No fall-arrest harness at height",
+            "高所作業で墜落制止用器具を未使用",
+            "no-harness",
+        ),
+        (
+            "OPEN_EDGE",
+            "critical",
+            "Unprotected edge or opening",
+            "開口部・端部の墜落防止措置なし",
+            "open-edge",
+        ),
+        (
+            "UNDER_LOAD",
+            "critical",
+            "Worker under a suspended load",
+            "吊り荷の下に作業員",
+            "under-load",
+        ),
         ("CLUTTERED_PATH", "medium", "Cluttered walkway", "通路に資材が散乱", "cluttered"),
     )
 
