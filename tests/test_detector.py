@@ -72,11 +72,17 @@ def test_owlv2_uses_image_pixels_and_returns_normalized_boxes():
             ]
 
     fake = FakePipeline()
-    detector = OwlV2Detector(detector_pipeline=fake)
+
+    class FakeVerifier:
+        def verify(self, image, detection):
+            return "uncertain", 0.5, "Test requires human review."
+
+    detector = OwlV2Detector(detector_pipeline=fake, verifier=FakeVerifier())
     [finding] = detector.detect(png_bytes(), "this-filename-must-not-control-detection.jpg")
 
     assert finding.code == "NO_HELMET"
     assert finding.confidence == pytest.approx(0.82)
+    assert finding.verification_status == "uncertain"
     assert finding.box == {"x_min": 0.1, "y_min": 0.1, "x_max": 0.7, "y_max": 0.9}
     assert fake.kwargs["candidate_labels"] == [item.prompt for item in HAZARD_PROMPTS]
 
@@ -104,7 +110,11 @@ def test_owlv2_filters_low_confidence_and_keeps_best_per_hazard():
                 },
             ]
 
-    [finding] = OwlV2Detector(threshold=0.15, detector_pipeline=FakePipeline()).detect(
+    class FakeVerifier:
+        def verify(self, image, detection):
+            return "supported", 0.8, "Test visual match."
+
+    [finding] = OwlV2Detector(threshold=0.15, detector_pipeline=FakePipeline(), verifier=FakeVerifier()).detect(
         png_bytes(), "ordinary-photo.png"
     )
     assert finding.code == "OPEN_EDGE"
