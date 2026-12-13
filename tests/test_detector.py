@@ -63,11 +63,13 @@ def test_owlv2_uses_image_pixels_and_returns_normalized_boxes():
         def __call__(self, image, **kwargs):
             self.kwargs = kwargs
             assert image.size == (100, 80)
-            return [{
-                "label": prompt.prompt,
-                "score": 0.82,
-                "box": {"xmin": 10, "ymin": 8, "xmax": 70, "ymax": 72},
-            }]
+            return [
+                {
+                    "label": prompt.prompt,
+                    "score": 0.82,
+                    "box": {"xmin": 10, "ymin": 8, "xmax": 70, "ymax": 72},
+                }
+            ]
 
     fake = FakePipeline()
     detector = OwlV2Detector(detector_pipeline=fake)
