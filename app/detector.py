@@ -30,6 +30,9 @@ class Detection:
     label_ja: str
     confidence: float
     box: dict[str, float] | None = None
+    verification_status: str = "not_run"
+    verification_score: float | None = None
+    verification_note: str = "No secondary verification was run."
 
 
 class Detector(Protocol):
@@ -130,14 +133,93 @@ class KeywordStubDetector:
         ]
 
 
+class ClipHazardVerifier:
+    """Second-stage CLIP image/text comparison over each OWLv2 candidate crop.
+
+    This is a visual consistency check, not a safety certification or calibrated probability.
+    """
+
+    MODEL_ID = "openai/clip-vit-base-patch32"
+    PROMPTS = {
+        "NO_HELMET": (
+            "a construction worker visibly wearing a hard hat",
+            "a construction worker visibly not wearing a hard hat",
+        ),
+        "NO_VEST": (
+            "a construction worker wearing a high visibility safety vest",
+            "a construction worker not wearing a high visibility safety vest",
+        ),
+        "NO_HARNESS": (
+            "a worker at height wearing a fall protection harness",
+            "a worker at height without a fall protection harness",
+        ),
+        "UNDER_LOAD": (
+            "a worker standing clear of any suspended load",
+            "a worker standing directly beneath a suspended load",
+        ),
+        "OPEN_EDGE": (
+            "a construction edge protected by guardrails or barriers",
+            "an unprotected construction edge or floor opening",
+        ),
+        "CLUTTERED_PATH": (
+            "a clear unobstructed construction walkway",
+            "a construction walkway blocked by debris and materials",
+        ),
+    }
+
+    def __init__(self, verifier_pipeline: Any | None = None, threshold: float = 0.60):
+        self._pipeline = verifier_pipeline
+        self.threshold = threshold
+        self._load_lock = Lock()
+
+    def _get_pipeline(self):
+        if self._pipeline is None:
+            with self._load_lock:
+                if self._pipeline is None:
+                    from transformers import pipeline
+
+                    self._pipeline = pipeline(
+                        task="zero-shot-image-classification",
+                        model=self.MODEL_ID,
+                        device=-1,
+                    )
+        return self._pipeline
+
+    def verify(self, image: Image.Image, detection: Detection) -> tuple[str, float | None, str]:
+        prompts = self.PROMPTS.get(detection.code)
+        if prompts is None:
+            return "uncertain", None, "No verification prompts are configured for this category."
+
+        crop = image
+        if detection.box:
+            width, height = image.size
+            box = detection.box
+            crop = image.crop((
+                max(0, int(box["x_min"] * width)),
+                max(0, int(box["y_min"] * height)),
+                min(width, max(1, int(box["x_max"] * width))),
+                min(height, max(1, int(box["y_max"] * height))),
+            ))
+        predictions = self._get_pipeline()(crop, candidate_labels=list(prompts))
+        scores = {item["label"]: float(item["score"]) for item in predictions}
+        positive, negative = prompts[1], prompts[0]
+        score = scores.get(positive, 0.0)
+        if score >= self.threshold:
+            return "supported", score, "The crop visually matches the hazard description more strongly."
+        if score <= 1.0 - self.threshold:
+            return "not_supported", score, "The crop matches the safer comparison description more strongly."
+        return "uncertain", score, "The visual comparison is inconclusive; human review is required."
+
+
 class OwlV2Detector:
-    """Lazy-loaded OWLv2 detector. Model inference runs on CPU inside the Docker service."""
+    """OWLv2 candidate detector followed by a CLIP visual-consistency check; CPU inference."""
 
     def __init__(
         self,
         model_id: str = MODEL_ID,
         threshold: float = 0.15,
         detector_pipeline: Any | None = None,
+        verifier: Any | None = None,
     ):
         if not 0 < threshold < 1:
             raise ValueError("DETECTOR_THRESHOLD must be between 0 and 1")
@@ -145,6 +227,7 @@ class OwlV2Detector:
         self.threshold = threshold
         self._pipeline = detector_pipeline
         self._load_lock = Lock()
+        self.verifier = verifier if verifier is not None else ClipHazardVerifier()
 
     def _get_pipeline(self):
         if self._pipeline is None:
@@ -195,7 +278,32 @@ class OwlV2Detector:
             )
             if item.code not in best or score > best[item.code].confidence:
                 best[item.code] = detection
-        return list(best.values())
+
+        verified: list[Detection] = []
+        for detection in best.values():
+            try:
+                status, verify_score, note = self.verifier.verify(image, detection)
+            except Exception:
+                # A secondary model outage must not erase the primary model's candidate.
+                status, verify_score, note = (
+                    "uncertain",
+                    None,
+                    "Secondary visual verification was unavailable; human review is required.",
+                )
+            verified.append(
+                Detection(
+                    code=detection.code,
+                    severity=detection.severity,
+                    label_en=detection.label_en,
+                    label_ja=detection.label_ja,
+                    confidence=detection.confidence,
+                    box=detection.box,
+                    verification_status=status,
+                    verification_score=verify_score,
+                    verification_note=note,
+                )
+            )
+        return verified
 
 
 def get_detector(name: str = "stub", threshold: float = 0.15) -> Detector:
