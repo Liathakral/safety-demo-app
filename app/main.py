@@ -37,9 +37,15 @@ def create_app(
     Base.metadata.create_all(engine)
     # Lightweight additive migration for databases created by the original demo.
     finding_columns = {column["name"] for column in inspect(engine).get_columns("findings")}
-    if "box" not in finding_columns:
-        with engine.begin() as connection:
+    with engine.begin() as connection:
+        if "box" not in finding_columns:
             connection.execute(text("ALTER TABLE findings ADD COLUMN box JSON"))
+        if "verification_status" not in finding_columns:
+            connection.execute(text("ALTER TABLE findings ADD COLUMN verification_status VARCHAR(20) NOT NULL DEFAULT 'not_run'"))
+        if "verification_score" not in finding_columns:
+            connection.execute(text("ALTER TABLE findings ADD COLUMN verification_score FLOAT"))
+        if "verification_note" not in finding_columns:
+            connection.execute(text("ALTER TABLE findings ADD COLUMN verification_note VARCHAR(300) NOT NULL DEFAULT 'No secondary verification was run.'"))
     session_factory = make_session_factory(engine)
 
     app = FastAPI(title="Site safety demo", version="0.2.0")
@@ -98,11 +104,16 @@ def create_app(
                         label_ja=d.label_ja,
                         confidence=d.confidence,
                         box=d.box,
+                        verification_status=d.verification_status,
+                        verification_score=d.verification_score,
+                        verification_note=d.verification_note,
                     )
                 )
                 if severity_rank(d.severity) > severity_rank(worst):
                     worst = d.severity
-                if severity_rank(d.severity) >= threshold:
+                # A negative second-stage check suppresses automatic alerting, but the
+                # candidate remains stored for transparency and auditability.
+                if severity_rank(d.severity) >= threshold and d.verification_status != "not_supported":
                     inspection.alerts.append(
                         Alert(
                             code=d.code,
