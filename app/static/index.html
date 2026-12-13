@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Site safety inbox</title>
+<style>
+  :root {
+    --concrete: #e8e7e2;
+    --paper: #f7f6f2;
+    --ink: #1b1f23;
+    --steel: #59636b;
+    --tape: #f2c500;
+    --alarm: #b3261e;
+    --ok: #2b7a4b;
+    --line: #cfcdc5;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--concrete);
+    color: var(--ink);
+    font-family: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+    line-height: 1.6;
+  }
+  header, main { max-width: 960px; margin: 0 auto; padding: 0 20px; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding-top: 32px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 1.9rem; letter-spacing: 0.01em; }
+  .sub { margin: 4px 0 0; color: var(--steel); max-width: 52ch; }
+  .lang button {
+    font: inherit; padding: 6px 14px; border: 1px solid var(--ink); background: transparent; color: var(--ink); cursor: pointer;
+  }
+  .lang button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+  .lang button:first-child { border-radius: 4px 0 0 4px; }
+  .lang button:last-child { border-radius: 0 4px 4px 0; border-left: 0; }
+  main { display: grid; gap: 20px; padding-top: 24px; padding-bottom: 48px; grid-template-columns: 1fr; }
+  @media (min-width: 820px) { main { grid-template-columns: 1fr 1fr; } .wide { grid-column: 1 / -1; } }
+  section { background: var(--paper); border: 1px solid var(--line); border-radius: 6px; padding: 20px; }
+  h2 { margin: 0 0 12px; font-size: 1.1rem; }
+  .hint { color: var(--steel); font-size: 0.9rem; margin: 10px 0 0; }
+  code { background: var(--concrete); padding: 1px 5px; border-radius: 3px; font-size: 0.88em; }
+  input[type=file] { width: 100%; padding: 10px; border: 1px dashed var(--steel); border-radius: 4px; background: #fff; font: inherit; }
+  .go { margin-top: 12px; font: inherit; font-weight: 700; padding: 10px 18px; border: 0; border-radius: 4px; background: var(--tape); color: var(--ink); cursor: pointer; }
+  .go:disabled { opacity: 0.5; cursor: wait; }
+  button:focus-visible, input:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  li { background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 10px 12px; }
+  li.tape { border-left: 10px solid transparent; border-image: repeating-linear-gradient(135deg, var(--tape) 0 7px, var(--ink) 7px 14px) 1; border-image-slice: 1; }
+  .row { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .name { font-weight: 700; overflow-wrap: anywhere; }
+  .meta { color: var(--steel); font-size: 0.88rem; }
+  .chip { display: inline-block; font-size: 0.8rem; font-weight: 700; padding: 1px 8px; border-radius: 99px; border: 1px solid currentColor; }
+  .sev-critical, .sev-high { color: var(--alarm); }
+  .sev-medium, .sev-low { color: var(--steel); }
+  .sev-none, .st-delivered { color: var(--ok); }
+  .st-queued { color: var(--steel); }
+  .empty, .error { color: var(--steel); margin: 0; }
+  .error { color: var(--alarm); font-weight: 700; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1 data-i18n="title">Site safety inbox</h1>
+    <p class="sub" data-i18n="subtitle">Upload a site photo. Serious hazards raise an alert that a background worker delivers.</p>
+  </div>
+  <div class="lang" role="group" aria-label="Language">
+    <button type="button" data-lang="en" aria-pressed="true">English</button>
+    <button type="button" data-lang="ja" aria-pressed="false">日本語</button>
+  </div>
+</header>
+<main>
+  <section>
+    <h2 data-i18n="upload">Check a site photo</h2>
+    <form id="form">
+      <input id="file" type="file" accept="image/*" required aria-label="Site photo">
+      <button class="go" id="submit" type="submit" data-i18n="check">Check photo</button>
+    </form>
+    <p class="hint" data-i18n-html="hint">The demo detector reads hazards from the file name, for example <code>no-helmet-gate2.jpg</code> or <code>open-edge-floor5.jpg</code>. Sample images are in <code>samples/</code>.</p>
+    <div id="result" aria-live="polite" style="margin-top:14px"></div>
+  </section>
+  <section>
+    <h2 data-i18n="alerts">Alerts</h2>
+    <ul id="alerts"></ul>
+  </section>
+  <section class="wide">
+    <h2 data-i18n="recent">Recent inspections</h2>
+    <ul id="inspections"></ul>
+  </section>
+</main>
+<script>
+const T = {
+  en: {
+    title: "Site safety inbox",
+    subtitle: "Upload a site photo. Serious hazards raise an alert that a background worker delivers.",
+    upload: "Check a site photo", check: "Check photo", checking: "Checking…",
+    hint: "The demo detector reads hazards from the file name, for example <code>no-helmet-gate2.jpg</code> or <code>open-edge-floor5.jpg</code>. Sample images are in <code>samples/</code>.",
+    alerts: "Alerts", recent: "Recent inspections",
+    noAlerts: "No alerts yet. Upload a photo named like no-helmet-gate2.jpg.",
+    noInspections: "No inspections yet.",
+    clear: "No hazards found.",
+    found: (n) => `${n} hazard${n === 1 ? "" : "s"} found.`,
+    sev: { none: "Clear", low: "Low", medium: "Medium", high: "High", critical: "Critical" },
+    st: { queued: "Waiting to send", delivered: "Sent" },
+    failed: "Upload failed",
+  },
+  ja: {
+    title: "現場安全ボックス",
+    subtitle: "現場写真をアップロードします。重大な危険は、バックグラウンドのワーカーがアラートとして通知します。",
+    upload: "現場写真をチェック", check: "写真をチェック", checking: "チェック中…",
+    hint: "デモ用の検出器はファイル名から危険を判定します。例: <code>no-helmet-gate2.jpg</code>、<code>open-edge-floor5.jpg</code>。サンプル画像は <code>samples/</code> にあります。",
+    alerts: "アラート", recent: "最近の点検",
+    noAlerts: "アラートはまだありません。no-helmet-gate2.jpg のような名前の写真を試してください。",
+    noInspections: "点検はまだありません。",
+    clear: "危険は見つかりませんでした。",
+    found: (n) => `${n} 件の危険が見つかりました。`,
+    sev: { none: "問題なし", low: "低", medium: "中", high: "高", critical: "重大" },
+    st: { queued: "送信待ち", delivered: "送信済み" },
+    failed: "アップロードに失敗しました",
+  },
+};
+let lang = "en";
+const $ = (id) => document.getElementById(id);
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function chip(kind, value, label) { return el("span", `chip ${kind}-${value}`, label); }
+function when(iso) { return new Date(iso).toLocaleString(lang === "ja" ? "ja-JP" : undefined); }
+
+function applyStatic() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i18n]").forEach((n) => { n.textContent = T[lang][n.dataset.i18n]; });
+  document.querySelectorAll("[data-i18n-html]").forEach((n) => { n.innerHTML = T[lang][n.dataset.i18nHtml]; });
+  document.querySelectorAll(".lang button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === lang)));
+  document.title = T[lang].title;
+}
+
+function renderAlerts(alerts) {
+  const list = $("alerts"); list.replaceChildren();
+  if (!alerts.length) { list.append(el("li", "empty", T[lang].noAlerts)); return; }
+  for (const a of alerts) {
+    const li = el("li", "tape");
+    const row = el("div", "row");
+    row.append(chip("sev", a.severity, T[lang].sev[a.severity]), chip("st", a.status, T[lang].st[a.status]));
+    li.append(row, el("div", "name", a.message), el("div", "meta", when(a.created_at)));
+    list.append(li);
+  }
+}
+
+function renderInspections(items) {
+  const list = $("inspections"); list.replaceChildren();
+  if (!items.length) { list.append(el("li", "empty", T[lang].noInspections)); return; }
+  for (const it of items) {
+    const li = el("li", it.alerts.length ? "tape" : "");
+    const row = el("div", "row");
+    row.append(el("span", "name", it.filename), chip("sev", it.max_severity, T[lang].sev[it.max_severity]));
+    li.append(row);
+    for (const f of it.findings) {
+      li.append(el("div", "meta", `${lang === "ja" ? f.label_ja : f.label_en} (${Math.round(f.confidence * 100)}%)`));
+    }
+    li.append(el("div", "meta", when(it.created_at)));
+    list.append(li);
+  }
+}
+
+async function getJSON(url) { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json(); }
+async function refresh() {
+  try {
+    const [alerts, inspections] = await Promise.all([getJSON("/api/alerts"), getJSON("/api/inspections")]);
+    renderAlerts(alerts); renderInspections(inspections);
+  } catch (e) { /* the next poll retries */ }
+}
+
+$("form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const file = $("file").files[0];
+  if (!file) return;
+  const btn = $("submit"); btn.disabled = true; btn.textContent = T[lang].checking;
+  const out = $("result"); out.replaceChildren();
+  try {
+    const body = new FormData(); body.append("file", file);
+    const r = await fetch("/api/inspections", { method: "POST", body });
+    if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.detail || r.status); }
+    const it = await r.json();
+    out.append(el("p", it.findings.length ? "error" : "empty", it.findings.length ? T[lang].found(it.findings.length) : T[lang].clear));
+    await refresh();
+  } catch (e) {
+    out.append(el("p", "error", `${T[lang].failed}: ${e.message}`));
+  } finally {
+    btn.disabled = false; btn.textContent = T[lang].check;
+  }
+});
+
+document.querySelectorAll(".lang button").forEach((b) => b.addEventListener("click", () => { lang = b.dataset.lang; applyStatic(); refresh(); }));
+applyStatic(); refresh(); setInterval(refresh, 3000);
+</script>
+</body>
+</html>
