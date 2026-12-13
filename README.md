@@ -4,16 +4,19 @@ A Docker-first prototype of an image-based construction-site safety workflow. Up
 photo, run open-vocabulary computer vision, store candidate findings, and deliver alerts for
 higher-severity findings through a background worker.
 
-**Computer vision is enabled in Docker:** the API uses
-[OWLv2](https://huggingface.co/google/owlv2-base-patch16-ensemble) to inspect image pixels.
-It does not use the uploaded filename to decide what hazards are present. The older
+**Two-stage computer vision is enabled in Docker:** the API first uses
+[OWLv2](https://huggingface.co/google/owlv2-base-patch16-ensemble) to propose candidate regions,
+then uses [CLIP](https://huggingface.co/openai/clip-vit-base-patch32) to compare each candidate crop
+against a hazard description and a safer alternative. It does not use the uploaded filename to decide
+what hazards are present. The older
 `KeywordStubDetector` remains available for deterministic tests and lightweight local runs.
 
-> **Important limitation:** OWLv2 is a general open-vocabulary object detector, not a
-> construction-safety-certified model. Text prompts such as "a construction worker without a
-> hard hat" can produce useful candidate regions, but a single image cannot reliably prove
-> that PPE is absent or establish all site context. Treat findings as review suggestions, not
-> confirmed violations or a replacement for a competent safety inspection.
+> **Important limitation:** OWLv2 and CLIP are general-purpose vision models, not
+> construction-safety-certified models. CLIP provides a second visual consistency check; its
+> score is not a calibrated probability and it cannot reliably establish all site context.
+> Findings remain review suggestions, not confirmed violations or a replacement for a competent
+> safety inspection. If CLIP is inconclusive or unavailable, the candidate is retained and marked
+> for human review rather than discarded.
 
 ## How it works
 
@@ -21,8 +24,9 @@ It does not use the uploaded filename to decide what hazards are present. The ol
 flowchart LR
     U[Browser dashboard] -->|upload photo| A[FastAPI API]
     A -->|validate image bytes| D[OWLv2 detector]
-    D -->|labels, confidence, boxes| A
-    A -->|inspections, findings, alerts| P[(PostgreSQL)]
+    D -->|candidate labels, scores, boxes| V[CLIP crop verifier]
+    V -->|supported / uncertain / not supported| A
+    A -->|inspections, findings, verification| P[(PostgreSQL)]
     A -->|alert id| R[(Redis queue)]
     R --> W[Worker]
     W -->|mark delivered| P
@@ -32,11 +36,17 @@ flowchart LR
 
 1. The API validates the uploaded image by decoding it, then passes the actual image bytes to
    OWLv2. The filename is retained only as metadata.
-2. OWLv2 evaluates safety-related text prompts and returns candidate labels, confidence scores,
-   and bounding boxes. The detector keeps the strongest candidate for each hazard category.
-3. Bounding boxes are normalized to the range 0–1 and stored with each finding. The dashboard
-   displays the candidate label, model score, and approximate image region.
-4. Findings at or above `ALERT_MIN_SEVERITY` create database alerts. After commit, the API
+2. OWLv2 evaluates safety-related text prompts and returns candidate labels, scores, and boxes.
+   The detector keeps the strongest candidate for each hazard category.
+3. A second model, CLIP, examines each candidate crop and compares two descriptions: the
+   hazard condition and a safer alternative. It records `supported`, `uncertain`, or
+   `not_supported`, along with its comparison score and explanation. This is a consistency
+   check, not a calibrated probability or a semantic guarantee.
+4. Bounding boxes and both model outputs are stored with each finding. The dashboard displays
+   OWLv2's candidate score, CLIP's verification status, and the approximate image region.
+5. Findings at or above `ALERT_MIN_SEVERITY` create database alerts unless CLIP returns
+   `not_supported`. Uncertain findings remain visible and can still be reviewed by a person.
+   After commit, the API
    queues alert IDs in Redis and the worker processes them asynchronously.
 
 ## Run with Docker (recommended)
@@ -94,8 +104,10 @@ probability that a safety violation occurred.
 | `GET /api/alerts?status=queued\|delivered` | Alerts, newest first |
 | `GET /health` | Checks the database and queue and reports the selected detector |
 
-Each finding includes `code`, `severity`, `label_en`, `label_ja`, `confidence`, and a nullable
-`box` object with normalized `x_min`, `y_min`, `x_max`, and `y_max` coordinates.
+Each finding includes `code`, `severity`, `label_en`, `label_ja`, OWLv2 `confidence`, a nullable
+normalized `box`, `verification_status`, nullable `verification_score`, and a human-readable
+`verification_note`. Verification statuses are `supported`, `uncertain`, `not_supported`, or
+`not_run` (for the deterministic stub detector).
 
 ## Tests
 
@@ -119,7 +131,9 @@ are set.
 - **The database is the source of truth; the queue only carries an ID.** A failed delivery
   leaves the alert queued for inspection rather than pretending it was sent.
 - **Enqueue after commit.** The worker can always find the alert row it is told about.
-- **Bounding boxes are persisted.** The dashboard can show where the model found each candidate.
+- **Bounding boxes and verification evidence are persisted.** The dashboard shows the primary
+  candidate, second-model status, score, and explanation. A negative second-stage check suppresses
+  automatic alerting but does not delete the candidate finding.
 - **Additive schema update.** On startup, the API adds the nullable `findings.box` JSON column
   to databases created by the earlier demo.
 - **Uploads are validated by decoding them as images**, not by trusting the content type.
@@ -130,5 +144,7 @@ are set.
 1. Evaluate prompts and thresholds on a representative, labelled construction-site dataset.
 2. Train or fine-tune a construction-specific PPE model and validate worker-to-equipment matching.
 3. Add temporal/context reasoning for hazards such as working at height or standing under a load.
+4. Evaluate both models on a representative, labelled dataset and calibrate decision thresholds;
+   CLIP's comparison score must not be interpreted as a probability.
 4. Add human review, audit trails, and measured false-positive / false-negative rates.
 5. Replace log-only notification with an approved channel such as email or a site messaging system.
