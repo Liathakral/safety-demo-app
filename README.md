@@ -61,8 +61,8 @@ docker compose up --build
 ```
 
 The Compose configuration selects `DETECTOR=owlv2`, installs CPU-only PyTorch, and mounts a
-named `model-cache` volume at `/model-cache`. The model is downloaded lazily on the first image
-upload and cached for later requests. Inference runs on CPU, so it may take a while per image.
+named `model-cache` volume at `/model-cache`. Both models are downloaded lazily on the first image upload and cached for later requests.
+Inference runs on CPU, so the first upload and per-candidate verification may take a while.
 
 Useful environment settings:
 
@@ -146,5 +146,5 @@ are set.
 3. Add temporal/context reasoning for hazards such as working at height or standing under a load.
 4. Evaluate both models on a representative, labelled dataset and calibrate decision thresholds;
    CLIP's comparison score must not be interpreted as a probability.
-4. Add human review, audit trails, and measured false-positive / false-negative rates.
-5. Replace log-only notification with an approved channel such as email or a site messaging system.
+5. Add human review, audit trails, and measured false-positive / false-negative rates.
+6. Replace log-only notification with an approved channel such as email or a site messaging system.
