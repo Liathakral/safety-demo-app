@@ -12,6 +12,9 @@ class FindingOut(BaseModel):
     label_ja: str
     confidence: float
     box: dict[str, float] | None = None
+    verification_status: str = "not_run"
+    verification_score: float | None = None
+    verification_note: str = "No secondary verification was run."
 
 
 class AlertOut(BaseModel):
