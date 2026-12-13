@@ -7,7 +7,7 @@ from typing import Annotated
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image, UnidentifiedImageError
-from sqlalchemy import select, text
+from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import selectinload
 
 from app.alert_queue import AlertQueue, build_queue
@@ -28,15 +28,24 @@ def create_app(
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     queue = queue or build_queue(settings)
-    detector = detector or get_detector(os.environ.get("DETECTOR", "stub"))
+    detector = detector or get_detector(
+        os.environ.get("DETECTOR", "stub"),
+        threshold=float(os.environ.get("DETECTOR_THRESHOLD", "0.15")),
+    )
 
     engine = make_engine(settings.database_url)
-    Base.metadata.create_all(engine)  # fine for a demo; use Alembic migrations in production
+    Base.metadata.create_all(engine)
+    # Lightweight additive migration for databases created by the original demo.
+    finding_columns = {column["name"] for column in inspect(engine).get_columns("findings")}
+    if "box" not in finding_columns:
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE findings ADD COLUMN box JSON"))
     session_factory = make_session_factory(engine)
 
-    app = FastAPI(title="Site safety demo", version="0.1.0")
+    app = FastAPI(title="Site safety demo", version="0.2.0")
     app.state.engine = engine
     app.state.queue = queue
+    app.state.detector = detector
 
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:
@@ -59,7 +68,7 @@ def create_app(
             queue_size = None
         if problems:
             return JSONResponse({"status": "degraded", "problems": problems}, status_code=503)
-        return {"status": "ok", "queue_size": queue_size}
+        return {"status": "ok", "queue_size": queue_size, "detector": type(detector).__name__}
 
     @app.post("/api/inspections", response_model=InspectionOut, status_code=201)
     def create_inspection(file: Annotated[UploadFile, File()]):
@@ -73,6 +82,7 @@ def create_app(
             raise HTTPException(415, "File is not a valid image") from None
 
         filename = os.path.basename(file.filename or "upload")[:255] or "upload"
+        # The real detector receives the image bytes; the filename is metadata only.
         detections = detector.detect(data, filename)
         threshold = severity_rank(settings.alert_min_severity)
 
@@ -87,6 +97,7 @@ def create_app(
                         label_en=d.label_en,
                         label_ja=d.label_ja,
                         confidence=d.confidence,
+                        box=d.box,
                     )
                 )
                 if severity_rank(d.severity) > severity_rank(worst):
@@ -106,7 +117,7 @@ def create_app(
             alert_ids = [a.id for a in inspection.alerts]
 
         # Enqueue only after the commit, so the worker can always find the row it is told about.
-        # If Redis is down the alert stays "queued" in the database (see README, next steps).
+        # If Redis is down the alert stays "queued" in the database.
         for alert_id in alert_ids:
             try:
                 queue.push({"alert_id": alert_id})
