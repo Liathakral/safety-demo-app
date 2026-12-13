@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from sqlalchemy import DateTime, Float, ForeignKey, String
+from sqlalchemy import DateTime, Float, ForeignKey, JSON, String
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -42,6 +42,8 @@ class Finding(Base):
     label_en: Mapped[str] = mapped_column(String(120))
     label_ja: Mapped[str] = mapped_column(String(120))
     confidence: Mapped[float] = mapped_column(Float)
+    # Normalized [0, 1] image coordinates returned by object detection, if available.
+    box: Mapped[dict[str, float] | None] = mapped_column(JSON, nullable=True)
 
     inspection: Mapped[Inspection] = relationship(back_populates="findings")
 
