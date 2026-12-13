@@ -1,8 +1,11 @@
-# One command starts the whole stack:  docker compose up --build
+# One command starts the whole stack: docker compose up --build
 # Dashboard: http://localhost:8000   API docs: http://localhost:8000/docs
 x-app-env: &app-env
   DATABASE_URL: postgresql+psycopg://safety:safety@db:5432/safety
   REDIS_URL: redis://redis:6379/0
+  DETECTOR: owlv2
+  DETECTOR_THRESHOLD: "0.15"
+  HF_HOME: /model-cache
 
 services:
   db:
@@ -32,6 +35,8 @@ services:
     environment: *app-env
     ports:
       - "8000:8000"
+    volumes:
+      - model-cache:/model-cache
     depends_on:
       db:
         condition: service_healthy
@@ -51,3 +56,4 @@ services:
 
 volumes:
   pgdata:
+  model-cache:
