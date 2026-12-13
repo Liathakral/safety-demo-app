@@ -1,6 +1,15 @@
-import pytest
+import io
 
-from app.detector import KeywordStubDetector, get_detector, severity_rank
+import pytest
+from PIL import Image
+
+from app.detector import (
+    HAZARD_PROMPTS,
+    KeywordStubDetector,
+    OwlV2Detector,
+    get_detector,
+    severity_rank,
+)
 
 
 def codes(filename: str) -> set[str]:
@@ -36,3 +45,58 @@ def test_severity_ranking():
 def test_get_detector_rejects_unknown_name():
     with pytest.raises(ValueError):
         get_detector("magic")
+
+
+def png_bytes():
+    output = io.BytesIO()
+    Image.new("RGB", (100, 80), "white").save(output, format="PNG")
+    return output.getvalue()
+
+
+def test_owlv2_uses_image_pixels_and_returns_normalized_boxes():
+    prompt = next(item for item in HAZARD_PROMPTS if item.code == "NO_HELMET")
+
+    class FakePipeline:
+        def __init__(self):
+            self.kwargs = None
+
+        def __call__(self, image, **kwargs):
+            self.kwargs = kwargs
+            assert image.size == (100, 80)
+            return [{
+                "label": prompt.prompt,
+                "score": 0.82,
+                "box": {"xmin": 10, "ymin": 8, "xmax": 70, "ymax": 72},
+            }]
+
+    fake = FakePipeline()
+    detector = OwlV2Detector(detector_pipeline=fake)
+    [finding] = detector.detect(png_bytes(), "this-filename-must-not-control-detection.jpg")
+
+    assert finding.code == "NO_HELMET"
+    assert finding.confidence == pytest.approx(0.82)
+    assert finding.box == {"x_min": 0.1, "y_min": 0.1, "x_max": 0.7, "y_max": 0.9}
+    assert fake.kwargs["candidate_labels"] == [item.prompt for item in HAZARD_PROMPTS]
+
+
+def test_owlv2_filters_low_confidence_and_keeps_best_per_hazard():
+    prompt = next(item for item in HAZARD_PROMPTS if item.code == "OPEN_EDGE")
+
+    class FakePipeline:
+        def __call__(self, image, **kwargs):
+            return [
+                {"label": prompt.prompt, "score": 0.12, "box": {"xmin": 0, "ymin": 0, "xmax": 5, "ymax": 5}},
+                {"label": prompt.prompt, "score": 0.4, "box": {"xmin": 1, "ymin": 2, "xmax": 30, "ymax": 40}},
+                {"label": prompt.prompt, "score": 0.7, "box": {"xmin": 5, "ymin": 6, "xmax": 60, "ymax": 70}},
+            ]
+
+    [finding] = OwlV2Detector(threshold=0.15, detector_pipeline=FakePipeline()).detect(
+        png_bytes(), "ordinary-photo.png"
+    )
+    assert finding.code == "OPEN_EDGE"
+    assert finding.confidence == pytest.approx(0.7)
+
+
+def test_owlv2_rejects_invalid_threshold():
+    with pytest.raises(ValueError):
+        OwlV2Detector(threshold=1.0)
