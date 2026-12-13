@@ -60,12 +60,13 @@ const T = {
     title: "Site safety inbox",
     subtitle: "Upload a site photo. Serious hazards raise an alert that a background worker delivers.",
     upload: "Check a site photo", check: "Check photo", checking: "Checking…",
-    hint: "OWLv2 inspects image pixels and proposes potential hazards. The first upload downloads the model; results are suggestions, not a certified safety inspection.",
+    hint: "OWLv2 proposes candidate hazards; a second CLIP vision model checks each candidate crop against safer and hazardous descriptions. Results still require human review.",
     alerts: "Alerts", recent: "Recent inspections",
     noAlerts: "No alerts yet. Upload a photo named like no-helmet-gate2.jpg.",
     noInspections: "No inspections yet.",
     clear: "No hazards found.",
-    found: (n) => `${n} hazard${n === 1 ? "" : "s"} found.`,
+    found: (n) => `${n} candidate finding${n === 1 ? "" : "s"} found.`,
+    verification: { supported: "Visual check supports this finding", uncertain: "Needs human review — inconclusive", not_supported: "Not supported by second model", not_run: "Not independently checked" },
     sev: { none: "Clear", low: "Low", medium: "Medium", high: "High", critical: "Critical" },
     st: { queued: "Waiting to send", delivered: "Sent" },
     failed: "Upload failed",
@@ -79,7 +80,8 @@ const T = {
     noAlerts: "アラートはまだありません。no-helmet-gate2.jpg のような名前の写真を試してください。",
     noInspections: "点検はまだありません。",
     clear: "危険は見つかりませんでした。",
-    found: (n) => `${n} 件の危険が見つかりました。`,
+    found: (n) => `${n} 件の候補を検出しました。`,
+    verification: { supported: "画像による再確認で支持", uncertain: "要確認 — 判定不確実", not_supported: "第2モデルでは支持されず", not_run: "独立した再確認なし" },
     sev: { none: "問題なし", low: "低", medium: "中", high: "高", critical: "重大" },
     st: { queued: "送信待ち", delivered: "送信済み" },
     failed: "アップロードに失敗しました",
@@ -129,7 +131,10 @@ function renderInspections(items) {
       const box = f.box
         ? ` · region ${Math.round(f.box.x_min * 100)}%,${Math.round(f.box.y_min * 100)}%–${Math.round(f.box.x_max * 100)}%,${Math.round(f.box.y_max * 100)}%`
         : "";
-      li.append(el("div", "meta", `${lang === "ja" ? f.label_ja : f.label_en} (${Math.round(f.confidence * 100)}%)${box}`));
+      li.append(el("div", "meta", `${lang === "ja" ? f.label_ja : f.label_en} (OWLv2 ${Math.round(f.confidence * 100)}%)${box}`));
+      const verifyScore = f.verification_score == null ? "" : ` · CLIP ${Math.round(f.verification_score * 100)}%`;
+      li.append(el("div", "meta", `${T[lang].verification[f.verification_status] || T[lang].verification.uncertain}${verifyScore}`));
+      li.append(el("div", "meta", f.verification_note));
     }
     li.append(el("div", "meta", when(it.created_at)));
     list.append(li);
