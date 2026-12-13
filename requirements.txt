@@ -5,3 +5,4 @@ psycopg[binary]>=3.2
 redis>=5.0
 pillow>=10.4
 python-multipart>=0.0.9
+transformers>=4.49,<5.0
