@@ -1,6 +1,5 @@
 # Site safety demo
 
-[![CI](https://github.com/YOUR-USERNAME/site-safety-demo/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR-USERNAME/site-safety-demo/actions/workflows/ci.yml)
 
 A small backend and dashboard that shows the shape of a construction-site safety pipeline:
 upload a site photo, detect hazards, store the results, and deliver alerts for serious
